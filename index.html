@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>b64tool — Base64 Encoder/Decoder with Detection</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-top">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="10" rx="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            <circle cx="12" cy="16" r="1"></circle>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <h1>Base64 Encoder/Decoder</h1>
+            <span class="version-tag">b64tool</span>
+          </div>
+          <p class="subtitle">Multi-format encoding, automatic format detection, recursive peel &amp; encoding chain</p>
+        </div>
+      </div>
+    </div>
+
+    <nav class="header-tabs" role="tablist" aria-label="Mode Utilitas">
+      <button class="tab-btn active" data-tab="codec" role="tab" aria-selected="true">Encode / Decode</button>
+      <button class="tab-btn" data-tab="detect" role="tab" aria-selected="false">Auto Detect</button>
+      <button class="tab-btn" data-tab="peel" role="tab" aria-selected="false">Peel</button>
+      <button class="tab-btn" data-tab="chain" role="tab" aria-selected="false">Chain</button>
+      <button class="tab-btn" data-tab="docs" role="tab" aria-selected="false">Dokumentasi</button>
+    </nav>
+  </header>
+
+  <main class="workspace">
+    <section id="tab-codec" class="tab-panel active">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <div class="field inline-select">
+            <label for="codec-format">Format</label>
+            <select id="codec-format">
+              <option value="base64">Base64 (Standard)</option>
+              <option value="base64url">Base64URL (URL-safe)</option>
+              <option value="base32">Base32 (RFC 4648)</option>
+              <option value="hex">Hexadecimal (00-FF)</option>
+              <option value="url">URL Encoding (%HH)</option>
+            </select>
+          </div>
+
+          <div class="option-group" id="opt-b32" hidden>
+            <label class="checkbox-label">
+              <input type="checkbox" id="codec-b32-hex" />
+              Base32 Hex Alphabet
+            </label>
+          </div>
+
+          <div class="option-group inline-options" id="opt-hex" hidden>
+            <label class="checkbox-label">
+              <input type="checkbox" id="codec-hex-upper" />
+              Uppercase (A-F)
+            </label>
+            <select id="codec-hex-sep" aria-label="Pemisah Hex">
+              <option value="none">Tanpa Pemisah</option>
+              <option value="space">Spasi (48 65 6c)</option>
+              <option value="colon">Titik Dua / MAC (48:65:6c)</option>
+            </select>
+          </div>
+
+          <div class="option-group" id="opt-url" hidden>
+            <label class="checkbox-label">
+              <input type="checkbox" id="codec-url-form" />
+              Form Encoding (spasi jadi <code>+</code>)
+            </label>
+          </div>
+
+          <label class="checkbox-label">
+            <input type="checkbox" id="codec-batch" />
+            Mode Batch (per baris)
+          </label>
+        </div>
+
+        <div class="toolbar-right">
+          <button type="button" class="btn-primary" id="btn-encode">Encode &rarr;</button>
+          <button type="button" class="btn-secondary" id="btn-decode">&larr; Decode</button>
+        </div>
+      </div>
+
+      <div id="codec-error" class="error-banner" role="alert" hidden></div>
+
+      <div class="split-pane">
+        <div class="pane">
+          <div class="pane-header">
+            <div class="pane-title-group">
+              <label for="codec-input">Input</label>
+              <span id="codec-input-meta" class="meta-count">0 karakter</span>
+            </div>
+            <div class="pane-actions">
+              <label class="btn-ghost file-upload-btn">
+                Muat File
+                <input type="file" id="codec-file" hidden />
+              </label>
+              <button type="button" class="btn-ghost" id="codec-clear">Bersihkan</button>
+            </div>
+          </div>
+          <textarea id="codec-input" class="full-textarea" placeholder="Masukkan teks biasa, data UTF-8, atau string ter-encode di sini..."></textarea>
+        </div>
+
+        <div class="pane">
+          <div class="pane-header">
+            <div class="pane-title-group">
+              <label for="codec-output">Output</label>
+              <span id="codec-output-meta" class="meta-count">0 karakter</span>
+            </div>
+            <div class="pane-actions">
+              <button type="button" class="btn-ghost" id="codec-swap">Tukar</button>
+              <button type="button" class="btn-ghost" id="codec-copy">Salin</button>
+            </div>
+          </div>
+          <textarea id="codec-output" class="full-textarea" readonly placeholder="Hasil encode atau decode akan tampil di sini..."></textarea>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-detect" class="tab-panel">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <div class="section-intro">
+            <h2>Automatic Format Detection</h2>
+            <p>Analisis pola karakter, padding, dan rasio UTF-8 printable (threshold <code>test7.py</code>: 60%).</p>
+          </div>
+        </div>
+        <div class="toolbar-right">
+          <button type="button" class="btn-ghost" id="detect-clear">Bersihkan</button>
+          <button type="button" class="btn-primary" id="btn-detect">Deteksi Format</button>
+        </div>
+      </div>
+
+      <div id="detect-error" class="error-banner" role="alert" hidden></div>
+
+      <div class="split-pane">
+        <div class="pane">
+          <div class="pane-header">
+            <label for="detect-input">Data Ter-encode</label>
+          </div>
+          <textarea id="detect-input" class="full-textarea" placeholder="Tempelkan string seperti SGVsbG8gV29ybGQ=, 48656c6c6f, atau Hello%20World%21"></textarea>
+        </div>
+
+        <div class="pane pane-results">
+          <div class="pane-header">
+            <span>Skor Confidence &amp; Alternatif Format</span>
+            <button type="button" class="btn-secondary btn-sm" id="btn-detect-decode" hidden>Decode Format Teratas</button>
+          </div>
+          <div class="results-scroll">
+            <div id="detect-empty" class="empty-state">
+              Masukkan data di sisi kiri lalu klik <strong>Deteksi Format</strong> untuk melihat skor confidence.
+            </div>
+            <div id="detect-results" hidden>
+              <div id="detect-list" class="detect-list"></div>
+              <div id="detect-preview" class="preview-block" hidden>
+                <div class="preview-title">Hasil Decode Cepat</div>
+                <pre id="detect-preview-text"></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-peel" class="tab-panel">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <div class="section-intro">
+            <h2>Peel</h2>
+            <p>Dekode otomatis berlapis-lapis hingga mencapai teks asli menggunakan fungsi JavaScript dari <code>b64tool.js</code>.</p>
+          </div>
+        </div>
+        <div class="toolbar-right">
+          <div class="field inline-number">
+            <label for="peel-depth">Max Depth</label>
+            <input type="number" id="peel-depth" min="1" max="50" value="20" />
+          </div>
+          <button type="button" class="btn-ghost" id="peel-sample">Contoh 3 Lapis</button>
+          <button type="button" class="btn-primary" id="btn-peel">Jalankan Peel</button>
+        </div>
+      </div>
+
+      <div id="peel-error" class="error-banner" role="alert" hidden></div>
+
+      <div class="split-pane">
+        <div class="pane">
+          <div class="pane-header">
+            <label for="peel-input">Data Multi-Layer Encoded</label>
+          </div>
+          <textarea id="peel-input" class="full-textarea" placeholder="Tempelkan string hasil encoding berlapis (misal: URL -> Hex -> Base64)..."></textarea>
+        </div>
+
+        <div class="pane pane-results">
+          <div class="pane-header">
+            <span>Riwayat Lapisan &amp; Final Output</span>
+          </div>
+          <div class="results-scroll">
+            <div id="peel-empty" class="empty-state">
+              Klik <strong>Contoh 3 Lapis</strong> atau tempelkan string berlapis, lalu tekan <strong>Jalankan Peel</strong>.
+            </div>
+            <div id="peel-results" hidden>
+              <div id="peel-layers" class="layer-list"></div>
+              <div class="preview-block final-block">
+                <div class="preview-title">Final Output</div>
+                <pre id="peel-final"></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-chain" class="tab-panel">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <div class="section-intro">
+            <h2>Chain</h2>
+            <p>Terapkan beberapa format encoding secara berurutan menggunakan fungsi JavaScript dari <code>b64tool.js</code>.</p>
+          </div>
+        </div>
+        <div class="toolbar-right">
+          <button type="button" class="btn-secondary" id="btn-chain-to-peel" hidden>Uji di Tab Peel &rarr;</button>
+          <button type="button" class="btn-primary" id="btn-chain">Jalankan Chain</button>
+        </div>
+      </div>
+
+      <div class="sub-toolbar">
+        <div class="chain-steps-wrap">
+          <label for="chain-steps">Urutan Format</label>
+          <input type="text" id="chain-steps" value="base64,hex,url" placeholder="Contoh: base64,hex,url" />
+        </div>
+        <div class="chip-row">
+          <button type="button" class="chip" data-add-step="base64">+ base64</button>
+          <button type="button" class="chip" data-add-step="base64url">+ base64url</button>
+          <button type="button" class="chip" data-add-step="base32">+ base32</button>
+          <button type="button" class="chip" data-add-step="hex">+ hex</button>
+          <button type="button" class="chip" data-add-step="url">+ url</button>
+          <button type="button" class="chip chip-reset" id="chain-reset-steps">Reset</button>
+        </div>
+      </div>
+
+      <div id="chain-error" class="error-banner" role="alert" hidden></div>
+
+      <div class="split-pane">
+        <div class="pane">
+          <div class="pane-header">
+            <label for="chain-input">Input Teks</label>
+          </div>
+          <textarea id="chain-input" class="full-textarea" placeholder="Masukkan teks yang ingin di-encode beruntun...">Halo Kriptografi 2026!</textarea>
+        </div>
+
+        <div class="pane pane-results">
+          <div class="pane-header">
+            <span>Langkah Encoding &amp; Chain Result</span>
+          </div>
+          <div class="results-scroll">
+            <div id="chain-empty" class="empty-state">
+              Atur urutan format di atas lalu klik <strong>Jalankan Chain</strong> untuk melihat hasil setiap tahap.
+            </div>
+            <div id="chain-results" hidden>
+              <div id="chain-layers" class="layer-list"></div>
+              <div class="preview-block final-block">
+                <div class="preview-title">Chain Result</div>
+                <pre id="chain-final"></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-docs" class="tab-panel">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <div class="section-intro">
+            <h2>Dokumentasi &amp; Panduan Encoding</h2>
+            <p>Standar encoding, perbedaan encoding vs enkripsi, kasus penggunaan keamanan, dan jebakan umum.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="docs-scroll">
+        <div class="doc-callout">
+          <strong>Encoding &ne; Enkripsi:</strong> Encoding bersifat <em>reversibel</em> tanpa kunci rahasia. Tujuannya adalah memastikan data biner atau karakter khusus dapat dikirim dengan aman melalui saluran berbasis teks (HTTP, email, JSON, URL) — bukan untuk menyembunyikan rahasia.
+        </div>
+
+        <h3 class="doc-heading">Perbandingan Standar Format</h3>
+        <div class="table-wrap">
+          <table class="doc-table">
+            <thead>
+              <tr>
+                <th>Format</th>
+                <th>Alfabet Karakter</th>
+                <th>Input &rarr; Output (<code>"Hi!"</code>)</th>
+                <th>Kegunaan Umum di Keamanan</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Base64</strong></td>
+                <td><code>A-Z a-z 0-9 + /</code> + padding <code>=</code></td>
+                <td><code>SGkh</code></td>
+                <td>Sertifikat PEM/X.509, HTTP Basic Auth, lampiran MIME</td>
+              </tr>
+              <tr>
+                <td><strong>Base64URL</strong></td>
+                <td><code>A-Z a-z 0-9 - _</code> (aman di URL)</td>
+                <td><code>SGkh</code></td>
+                <td>JSON Web Token (JWT), OAuth state &amp; PKCE challenge</td>
+              </tr>
+              <tr>
+                <td><strong>Base32</strong></td>
+                <td><code>A-Z 2-7</code> + padding <code>=</code> (RFC 4648)</td>
+                <td><code>JBUSC===</code></td>
+                <td>Secret key 2FA/TOTP, sistem file case-insensitive, DNS</td>
+              </tr>
+              <tr>
+                <td><strong>Hexadecimal</strong></td>
+                <td><code>0-9 a-f</code> (2 digit per byte)</td>
+                <td><code>486921</code></td>
+                <td>Hash digest (SHA-256), analisis biner/dump memori, alamat MAC</td>
+              </tr>
+              <tr>
+                <td><strong>URL Encoding</strong></td>
+                <td><code>%HH</code> (spasi: <code>%20</code> atau <code>+</code>)</td>
+                <td><code>Hi%21</code></td>
+                <td>Parameter query HTTP, form POST, pengujian XSS/SQLi</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 class="doc-heading">Contoh Data Dunia Nyata (Klik untuk Coba)</h3>
+        <div class="examples-grid">
+          <div class="example-item">
+            <div class="example-title">JWT Header (Base64URL)</div>
+            <code>eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9</code>
+            <button type="button" class="btn-secondary btn-sm try-detect" data-sample="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9">Uji di Auto Detect</button>
+          </div>
+          <div class="example-item">
+            <div class="example-title">HTTP Basic Auth (Base64)</div>
+            <code>YWRtaW46c2VjcmV0MTIz</code>
+            <button type="button" class="btn-secondary btn-sm try-detect" data-sample="YWRtaW46c2VjcmV0MTIz">Uji di Auto Detect</button>
+          </div>
+          <div class="example-item">
+            <div class="example-title">Hex Dump / Payload (Hex)</div>
+            <code>4b:72:69:70:74:6f:67:72:61:66:69</code>
+            <button type="button" class="btn-secondary btn-sm try-detect" data-sample="4b:72:69:70:74:6f:67:72:61:66:69">Uji di Auto Detect</button>
+          </div>
+          <div class="example-item">
+            <div class="example-title">Query Web Request (URL)</div>
+            <code>user%3Dadmin%26role%3Dsuper%20user</code>
+            <button type="button" class="btn-secondary btn-sm try-detect" data-sample="user%3Dadmin%26role%3Dsuper%20user">Uji di Auto Detect</button>
+          </div>
+        </div>
+
+        <h3 class="doc-heading">Jebakan Umum (Common Gotchas)</h3>
+        <ul class="gotcha-list">
+          <li><strong>Padding (<code>=</code>):</strong> Base64 memakai kelipatan 4 karakter dan Base32 kelipatan 8. JWT sering menghapus padding <code>=</code>, sehingga decoder harus menambahkannya kembali sebelum proses decode.</li>
+          <li><strong>Unicode (UTF-8):</strong> Karakter non-ASCII (emoji, aksara non-Latin) menggunakan lebih dari 1 byte. Selalu encode string ke UTF-8 bytes terlebih dahulu sebelum mengubahnya ke Base64/Hex.</li>
+          <li><strong>Case Sensitivity:</strong> Base64 bersifat <em>case-sensitive</em> (<code>A</code> &ne; <code>a</code>), sedangkan Hex dan Base32 bersifat <em>case-insensitive</em>.</li>
+          <li><strong>Spasi di URL Encoding:</strong> Standar RFC 3986 mengubah spasi menjadi <code>%20</code>, sedangkan form HTML (<code>application/x-www-form-urlencoded</code>) mengubah spasi menjadi <code>+</code>.</li>
+        </ul>
+
+        <h3 class="doc-heading">Cara Menjalankan</h3>
+<pre class="code-snippet"># Pastikan index.html, style.css, dan b64tool.js berada di folder yang sama
+
+# Jalankan melalui Firebase Hosting atau local development server
+firebase serve</pre>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+    encoder,
+    jsEncodeSingle,
+    jsDecodeSingle,
+    jsDetect,
+    jsPeel,
+    jsChain
+    } from "./b64tool.js";
+
+    let backendAvailable = false;
+
+    async function checkBackend() {
+      const pill = document.getElementById("engine-status");
+      const text = document.getElementById("engine-status-text");
+      if (window.location.protocol === "file:") {
+        backendAvailable = false;
+        pill.className = "status-pill status-fallback";
+        text.textContent = "Mode Offline (JS Fallback)";
+        return;
+      }
+      try {
+        const res = await fetch("/api/health");
+        if (res.ok) {
+          const info = await res.json();
+          backendAvailable = true;
+          pill.className = "status-pill status-online";
+          text.textContent = "Terhubung: " + (info.engine || "test7.py");
+          return;
+        }
+      } catch (_) {}
+      backendAvailable = false;
+      pill.className = "status-pill status-fallback";
+      text.textContent = "Mode Offline (JS Fallback)";
+    }
+
+    async function callApi(endpoint, payload, fallbackFn) {
+      if (backendAvailable) {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Terjadi kesalahan pada server.");
+        return data;
+      }
+      return fallbackFn(payload);
+    }
+
+    function showError(id, msg) {
+      const el = document.getElementById(id);
+      if (msg) {
+        el.textContent = msg;
+        el.hidden = false;
+      } else {
+        el.textContent = "";
+        el.hidden = true;
+      }
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", String(active));
+      });
+      document.querySelectorAll(".tab-panel").forEach((panel) => {
+        panel.classList.toggle("active", panel.id === "tab-" + tabName);
+      });
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    const formatSelect = document.getElementById("codec-format");
+    function updateFormatOptions() {
+      const fmt = formatSelect.value;
+      document.getElementById("opt-b32").hidden = fmt !== "base32";
+      document.getElementById("opt-hex").hidden = fmt !== "hex";
+      document.getElementById("opt-url").hidden = fmt !== "url";
+    }
+    formatSelect.addEventListener("change", updateFormatOptions);
+    updateFormatOptions();
+
+    const codecInput = document.getElementById("codec-input");
+    const codecOutput = document.getElementById("codec-output");
+
+    function updateMetaCounts() {
+      const inVal = codecInput.value;
+      const outVal = codecOutput.value;
+      document.getElementById("codec-input-meta").textContent =
+        `${inVal.length} karakter · ${encoder.encode(inVal).length} byte`;
+      document.getElementById("codec-output-meta").textContent =
+        `${outVal.length} karakter · ${encoder.encode(outVal).length} byte`;
+    }
+
+    codecInput.addEventListener("input", updateMetaCounts);
+    updateMetaCounts();
+
+    document.getElementById("codec-file").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        codecInput.value = reader.result;
+        updateMetaCounts();
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById("codec-clear").addEventListener("click", () => {
+      codecInput.value = "";
+      codecOutput.value = "";
+      showError("codec-error", "");
+      updateMetaCounts();
+    });
+
+    document.getElementById("codec-swap").addEventListener("click", () => {
+      const tmp = codecInput.value;
+      codecInput.value = codecOutput.value;
+      codecOutput.value = tmp;
+      updateMetaCounts();
+    });
+
+    document.getElementById("codec-copy").addEventListener("click", async () => {
+      if (!codecOutput.value) return;
+      await navigator.clipboard.writeText(codecOutput.value);
+      const btn = document.getElementById("codec-copy");
+      btn.textContent = "Tersalin!";
+      setTimeout(() => (btn.textContent = "Salin"), 1400);
+    });
+
+    function getCodecPayload() {
+      return {
+        data: codecInput.value,
+        format: formatSelect.value,
+        form: document.getElementById("codec-url-form").checked,
+        b32_hex: document.getElementById("codec-b32-hex").checked,
+        hex_upper: document.getElementById("codec-hex-upper").checked,
+        hex_sep: document.getElementById("codec-hex-sep").value,
+        batch: document.getElementById("codec-batch").checked,
+      };
+    }
+
+    document.getElementById("btn-encode").addEventListener("click", async () => {
+      showError("codec-error", "");
+      try {
+        const payload = getCodecPayload();
+        const res = await callApi("/api/encode", payload, (p) => {
+          if (p.batch) {
+            return {
+              result: p.data.split(/\r?\n/).map((line) => (line ? jsEncodeSingle(line, p.format, p) : "")).join("\n"),
+            };
+          }
+          return { result: jsEncodeSingle(p.data, p.format, p) };
+        });
+        codecOutput.value = res.result;
+        updateMetaCounts();
+      } catch (err) {
+        showError("codec-error", err.message);
+      }
+    });
+
+    document.getElementById("btn-decode").addEventListener("click", async () => {
+      showError("codec-error", "");
+      try {
+        const payload = getCodecPayload();
+        const res = await callApi("/api/decode", payload, (p) => {
+          if (p.batch) {
+            return {
+              result: p.data
+                .split(/\r?\n/)
+                .map((line, i) => {
+                  if (!line.trim()) return "";
+                  try {
+                    return jsDecodeSingle(line, p.format, p);
+                  } catch (e) {
+                    return `[Baris ${i + 1} Error: ${e.message}]`;
+                  }
+                })
+                .join("\n"),
+            };
+          }
+          return { result: jsDecodeSingle(p.data, p.format, p) };
+        });
+        codecOutput.value = res.result;
+        updateMetaCounts();
+      } catch (err) {
+        showError("codec-error", err.message);
+      }
+    });
+
+    // AUTO DETECT
+    let lastTopFormat = null;
+
+    document.getElementById("detect-clear").addEventListener("click", () => {
+      document.getElementById("detect-input").value = "";
+      document.getElementById("detect-results").hidden = true;
+      document.getElementById("detect-empty").hidden = false;
+      document.getElementById("btn-detect-decode").hidden = true;
+      showError("detect-error", "");
+    });
+
+    async function runDetect() {
+      const resBox = document.getElementById("detect-results");
+      const emptyBox = document.getElementById("detect-empty");
+      const listEl = document.getElementById("detect-list");
+      const quickBtn = document.getElementById("btn-detect-decode");
+      const previewBox = document.getElementById("detect-preview");
+      showError("detect-error", "");
+      previewBox.hidden = true;
+
+      try {
+        const data = document.getElementById("detect-input").value;
+        const res = await callApi("/api/detect", { data }, jsDetect);
+        listEl.innerHTML = "";
+
+        res.results.forEach((item) => {
+          const statusClass =
+            item.status === "DETECTED" ? "badge-ok" : item.status === "BELOW THRESHOLD" ? "badge-warn" : "badge-none";
+          const row = document.createElement("div");
+          row.className = "detect-row";
+          row.innerHTML = `
+            <div class="detect-meta">
+              <span class="detect-name">${item.format.toUpperCase()}</span>
+              <span class="badge ${statusClass}">${item.status}</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill ${statusClass}" style="width: ${item.percent}%"></div>
+            </div>
+            <div class="detect-pct">${item.percent}%</div>
+          `;
+          listEl.appendChild(row);
+        });
+
+        lastTopFormat = res.top_match ? res.top_match.format : null;
+        quickBtn.hidden = !lastTopFormat;
+        if (lastTopFormat) {
+          quickBtn.textContent = `Decode sebagai ${lastTopFormat.toUpperCase()}`;
+        }
+        emptyBox.hidden = true;
+        resBox.hidden = false;
+      } catch (err) {
+        showError("detect-error", err.message);
+        resBox.hidden = true;
+        emptyBox.hidden = false;
+      }
+    }
+
+    document.getElementById("btn-detect").addEventListener("click", runDetect);
+
+    document.getElementById("btn-detect-decode").addEventListener("click", async () => {
+      if (!lastTopFormat) return;
+      const data = document.getElementById("detect-input").value;
+      try {
+        const res = await callApi(
+          "/api/decode",
+          { data, format: lastTopFormat },
+          (p) => ({ result: jsDecodeSingle(p.data, p.format) })
+        );
+        document.getElementById("detect-preview-text").textContent = res.result;
+        document.getElementById("detect-preview").hidden = false;
+      } catch (err) {
+        showError("detect-error", err.message);
+      }
+    });
+
+    // PEEL
+    document.getElementById("peel-sample").addEventListener("click", async () => {
+      try {
+        const res = await callApi(
+          "/api/chain",
+          { data: "UAS Kriptografi - Base64 Detector!", steps: "base64,hex,url" },
+          jsChain
+        );
+        document.getElementById("peel-input").value = res.result;
+      } catch {}
+    });
+
+    document.getElementById("btn-peel").addEventListener("click", async () => {
+      const resBox = document.getElementById("peel-results");
+      const emptyBox = document.getElementById("peel-empty");
+      const layersEl = document.getElementById("peel-layers");
+      showError("peel-error", "");
+
+      try {
+        const payload = {
+          data: document.getElementById("peel-input").value,
+          max_depth: Number(document.getElementById("peel-depth").value) || 20,
+        };
+        const res = await callApi("/api/peel", payload, jsPeel);
+        layersEl.innerHTML = "";
+
+        if (!res.layers.length) {
+          layersEl.innerHTML = `<p class="muted">Tidak ada lapisan encoding yang terdeteksi di atas threshold 60%.</p>`;
+        } else {
+          res.layers.forEach((layer) => {
+            const card = document.createElement("div");
+            card.className = "layer-item";
+            card.innerHTML = `
+              <div class="layer-head">
+                <strong>Layer ${layer.depth}</strong>
+                <span class="badge badge-ok">${layer.format.toUpperCase()} &bull; ${layer.percent}%</span>
+              </div>
+              <pre></pre>
+            `;
+            card.querySelector("pre").textContent = layer.output;
+            layersEl.appendChild(card);
+          });
+        }
+
+        document.getElementById("peel-final").textContent = res.final;
+        emptyBox.hidden = true;
+        resBox.hidden = false;
+      } catch (err) {
+        showError("peel-error", err.message);
+        resBox.hidden = true;
+        emptyBox.hidden = false;
+      }
+    });
+
+    // CHAIN
+    let lastChainResult = "";
+
+    document.querySelectorAll("[data-add-step]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const input = document.getElementById("chain-steps");
+        const cur = input.value.trim();
+        input.value = cur ? `${cur},${chip.dataset.addStep}` : chip.dataset.addStep;
+      });
+    });
+
+    document.getElementById("chain-reset-steps").addEventListener("click", () => {
+      document.getElementById("chain-steps").value = "";
+    });
+
+    document.getElementById("btn-chain").addEventListener("click", async () => {
+      const resBox = document.getElementById("chain-results");
+      const emptyBox = document.getElementById("chain-empty");
+      const layersEl = document.getElementById("chain-layers");
+      const toPeelBtn = document.getElementById("btn-chain-to-peel");
+      showError("chain-error", "");
+
+      try {
+        const payload = {
+          data: document.getElementById("chain-input").value,
+          steps: document.getElementById("chain-steps").value,
+        };
+        const res = await callApi("/api/chain", payload, jsChain);
+        layersEl.innerHTML = "";
+
+        res.steps.forEach((step) => {
+          const card = document.createElement("div");
+          card.className = "layer-item";
+          card.innerHTML = `
+            <div class="layer-head">
+              <strong>Step ${step.step}</strong>
+              <span class="badge badge-purple">${step.format.toUpperCase()}</span>
+            </div>
+            <pre></pre>
+          `;
+          card.querySelector("pre").textContent = step.output;
+          layersEl.appendChild(card);
+        });
+
+        lastChainResult = res.result;
+        document.getElementById("chain-final").textContent = res.result;
+        emptyBox.hidden = true;
+        resBox.hidden = false;
+        toPeelBtn.hidden = false;
+      } catch (err) {
+        showError("chain-error", err.message);
+        resBox.hidden = true;
+        emptyBox.hidden = false;
+        toPeelBtn.hidden = true;
+      }
+    });
+
+    document.getElementById("btn-chain-to-peel").addEventListener("click", () => {
+      document.getElementById("peel-input").value = lastChainResult;
+      switchTab("peel");
+      document.getElementById("btn-peel").click();
+    });
+
+    // DOCS EXAMPLE BUTTONS
+    document.querySelectorAll(".try-detect").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("detect-input").value = btn.dataset.sample;
+        switchTab("detect");
+        runDetect();
+      });
+    });
+
+    checkBackend();
+  </script>
+</body>
+</html>
