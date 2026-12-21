@@ -99,10 +99,6 @@
               <span id="codec-input-meta" class="meta-count">0 karakter</span>
             </div>
             <div class="pane-actions">
-              <label class="btn-ghost file-upload-btn">
-                Muat File
-                <input type="file" id="codec-file" hidden />
-              </label>
               <button type="button" class="btn-ghost" id="codec-clear">Bersihkan</button>
             </div>
           </div>
@@ -458,10 +454,17 @@ firebase serve</pre>
     const formatSelect = document.getElementById("codec-format");
     function updateFormatOptions() {
       const fmt = formatSelect.value;
-      document.getElementById("opt-b32").hidden = fmt !== "base32";
-      document.getElementById("opt-hex").hidden = fmt !== "hex";
-      document.getElementById("opt-url").hidden = fmt !== "url";
+
+      document.getElementById("opt-b32").style.display =
+        fmt === "base32" ? "" : "none";
+
+      document.getElementById("opt-hex").style.display =
+        fmt === "hex" ? "" : "none";
+
+      document.getElementById("opt-url").style.display =
+        fmt === "url" ? "" : "none";
     }
+
     formatSelect.addEventListener("change", updateFormatOptions);
     updateFormatOptions();
 
@@ -479,17 +482,6 @@ firebase serve</pre>
 
     codecInput.addEventListener("input", updateMetaCounts);
     updateMetaCounts();
-
-    document.getElementById("codec-file").addEventListener("change", (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        codecInput.value = reader.result;
-        updateMetaCounts();
-      };
-      reader.readAsText(file);
-    });
 
     document.getElementById("codec-clear").addEventListener("click", () => {
       codecInput.value = "";
